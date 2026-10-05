@@ -1,6 +1,6 @@
 # MCP client run against `bridge.py` (2026-10-05)
 
-Status: **client registered; two `search` calls made from a Claude Code session; `fetch` not yet called.**
+Status: **client registered; two `search` calls and one `fetch` call made from a Claude Code session.**
 The request log section below holds the audit lines for that session. HTTP status codes are not logged
 anywhere; the 200s are inferred from `"ok": true` and the code path, as explained there.
 
@@ -33,7 +33,7 @@ an `Authorization: Bearer` header, status Connected.
 `.venv/bin/python -m unittest -v test_bridge_sdk` → 4 run, 4 passed, 0 skipped, 0 failed. No code changes were needed.
 
 ## Server request log
-Source: `out/bridge-audit.jsonl`, lines 3–8, copied verbatim. `out/bridge-serve.log` holds only the startup banner
+Source: `out/bridge-audit.jsonl`, lines 3–8 and 13, copied verbatim. `out/bridge-serve.log` holds only the startup banner
 (the handler suppresses the default access log, `bridge.py:521`), so it has no request lines.
 (The audit log holds no tokens and no note content: timestamp, user agent, method, protocol era/version, tool, note id, sha256 prefix.)
 
@@ -51,15 +51,23 @@ What these lines show:
 - **Two `search` calls, both `"ok": true`.** The first is the query `router` (no matches, `result_ids: []`); the second is
   the empty query, which lists all three notes. The audit log does not record query text; the queries are known from the
   client session.
-- **No `fetch` call.** The session was asked to fetch the top result for `router`; there was none, so `fetch` was never
-  invoked. `fetch` from Claude Code is still unevidenced.
+- **No `fetch` in the first pass.** The session was first asked to fetch the top result for `router`; there was none, so
+  `fetch` was not invoked then. The owner then named a note, and the same session fetched it (below).
 - **HTTP status is inferred, not logged.** The audit log has no status field. For a protocol-era `2026` request,
   `dispatch` returns HTTP 200 only on the success path (`bridge.py:454`); every non-200 path goes through the `RpcError`
-  handler, which writes `"ok": false` and an `error` field (`bridge.py:456`). Both `search` lines carry `"ok": true` and
-  no `error`, so both were answered with 200. The client side agrees: both calls returned results, not errors.
+  handler, which writes `"ok": false` and an `error` field (`bridge.py:456`). All three tool-call lines carry `"ok": true`
+  and no `error`, so all three were answered with 200. The client side agrees: every call returned a result, not an error.
 
-Later entries (23:17:31–23:17:32, `ua` `claude-code/2.1.289 (sdk-cli)`, `server/discover` and `tools/list` only) come
-from `claude mcp list` / `claude mcp get notes` health checks run while writing this file; they are not tool calls.
+Entries at 23:17:31–23:17:32 (`ua` `claude-code/2.1.289 (sdk-cli)`, `server/discover` and `tools/list` only, lines 9–12)
+come from `claude mcp list` / `claude mcp get notes` health checks run while writing this file; they are not tool calls.
+
+`fetch` call, same Claude Code session, after the owner named the note:
+```
+{"ts": "2026-10-05T23:22:20+01:00", "event": "rpc", "ua": "claude-code/2.1.289 (cli)", "method": "tools/call", "era": "2026", "version": "2026-07-28", "tool": "fetch", "ok": true, "id": "synthetic-comet-idea", "sha256": "f9bae8bc8978"}
+```
+The `sha256` prefix matches the exposure listing above for `vault/ideas/synthetic-comet-idea.md`. The client received the
+full note (627 chars) with metadata `path` `vault/ideas/synthetic-comet-idea.md`, `sha256`
+`f9bae8bc897843f5ab0514609be17165aefd44d79533bdeebad07ddbd0cc696f`, `mtime` `2026-09-23T12:21:54+01:00`.
 
 Entries that predate the client run and are not client evidence:
 ```
